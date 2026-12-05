@@ -1,0 +1,30 @@
+{
+  "name": "interactive-fiction",
+  "version": "1.0.0",
+  "description": "Write and play branching choose-your-own-adventure stories (Express, Prisma/SQLite, vanilla JavaScript).",
+  "author": "Justin D'Costa and Krishna Bansal",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "setup": "prisma migrate deploy && prisma generate"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  },
+  "allowScripts": {
+    "@prisma/engines": true,
+    "better-sqlite3": true,
+    "prisma": true
+  }
+}
