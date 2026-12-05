@@ -1,11 +1,20 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { HttpError } from '../utils/http-error.js';
-import { parseIntegerParam } from '../utils/validate.js';
+import {
+  allowOnly,
+  optionalNullableId,
+  optionalText,
+  parseId,
+  parseIntegerParam,
+  requireText,
+} from '../utils/validate.js';
 
 const router = Router();
 
 const MAX_PER_PAGE = 50; // upper bound: one caller cannot ask for every story at once
+const TITLE_MAX = 120;
+const SUMMARY_MAX = 1000;
 
 // GET /api/stories?q=&published=&page=&perPage=
 router.get('/stories', async (req, res) => {
@@ -42,6 +51,73 @@ router.get('/stories', async (req, res) => {
     total,
     totalPages: Math.max(1, Math.ceil(total / perPage)),
   });
+});
+
+// POST /api/stories { title, summary? } -> 201 and the new story
+router.post('/stories', async (req, res) => {
+  const input = allowOnly(req.body, ['title', 'summary']);
+  const story = await prisma.story.create({
+    data: {
+      title: requireText(input, 'title', { max: TITLE_MAX }),
+      summary: optionalText(input, 'summary', { max: SUMMARY_MAX }) ?? '',
+    },
+  });
+  res.status(201).location(`/api/stories/${story.id}`).json(story);
+});
+
+// GET /api/stories/:id -> the story with its scenes
+router.get('/stories/:id', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+  const story = await prisma.story.findUnique({
+    where: { id },
+    include: {
+      scenes: {
+        orderBy: { id: 'asc' },
+        select: { id: true, title: true, isEnding: true },
+      },
+    },
+  });
+  if (!story) throw new HttpError(404, `story ${id} not found`);
+  res.json(story);
+});
+
+// PATCH /api/stories/:id { title?, summary?, startSceneId? }
+router.patch('/stories/:id', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+  if (req.body && typeof req.body === 'object' && 'published' in req.body) {
+    throw new HttpError(400, 'published cannot be edited directly: use POST /api/stories/:id/publish');
+  }
+  const input = allowOnly(req.body, ['title', 'summary', 'startSceneId']);
+
+  const existing = await prisma.story.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) throw new HttpError(404, `story ${id} not found`);
+
+  const data = { published: false }; // any edit returns the story to draft
+  if (input.title !== undefined) data.title = requireText(input, 'title', { max: TITLE_MAX });
+  const summary = optionalText(input, 'summary', { max: SUMMARY_MAX });
+  if (summary !== undefined) data.summary = summary;
+
+  const startSceneId = optionalNullableId(input, 'startSceneId');
+  if (startSceneId !== undefined) {
+    if (startSceneId !== null) {
+      // The start scene must be one of THIS story's scenes (the same idea as rule 1).
+      const scene = await prisma.scene.findUnique({ where: { id: startSceneId }, select: { storyId: true } });
+      if (!scene || scene.storyId !== id) {
+        throw new HttpError(400, `scene ${startSceneId} is not a scene of story ${id}`);
+      }
+    }
+    data.startSceneId = startSceneId;
+  }
+
+  const story = await prisma.story.update({ where: { id }, data });
+  res.json(story);
+});
+
+// DELETE /api/stories/:id -> 204; its scenes, choices and playthroughs go too (onDelete: Cascade)
+router.delete('/stories/:id', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+  await prisma.story.delete({ where: { id } }); // unknown id -> P2025 -> 404 in the error handler
+  res.status(204).end();
 });
 
 export default router;
