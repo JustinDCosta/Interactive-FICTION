@@ -1,0 +1,16 @@
+import path from 'node:path';
+import express from 'express';
+import storiesRouter from './routes/stories.js';
+import scenesRouter from './routes/scenes.js';
+
+export const app = express();
+
+// Parse JSON request bodies into req.body.
+app.use(express.json({ limit: '1mb' }));
+
+// Serve the front end (HTML, CSS, JS) from /public.
+app.use(express.static(path.join(import.meta.dirname, '..', 'public')));
+
+// REST API: one router per feature.
+app.use('/api', storiesRouter);
+app.use('/api', scenesRouter);
