@@ -1,7 +1,14 @@
 import { Router } from 'express';
+import { prisma } from '../db.js';
 
-// Story endpoints, mounted under /api by src/app.js.
-// The first one (GET /api/stories) arrives in the next commit.
 const router = Router();
+
+// GET /api/stories -> every story, the most recently updated first
+router.get('/stories', async (req, res) => {
+  const stories = await prisma.story.findMany({
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+  });
+  res.json(stories);
+});
 
 export default router;
