@@ -22,7 +22,8 @@ model Story {
   startScene   Scene? @relation("StoryStartScene", fields: [startSceneId], references: [id], onDelete: SetNull)
 
   // Story and Scene are related twice (scenes + startScene), so both relations are named.
-  scenes Scene[] @relation("StoryScenes")
+  scenes       Scene[]       @relation("StoryScenes")
+  playthroughs Playthrough[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -39,9 +40,68 @@ model Scene {
 
   startOfStory Story? @relation("StoryStartScene")
 
+  // Scene and Choice are related twice (choices leaving / choices arriving), so both are named.
+  choices         Choice[] @relation("ChoiceFrom")
+  incomingChoices Choice[] @relation("ChoiceTo")
+
+  playthroughs Playthrough[]
+  playSteps    PlayStep[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Two scenes of one story cannot share a title (a duplicate raises P2002 -> 409).
   @@unique([storyId, title])
+}
+
+model Choice {
+  id    Int    @id @default(autoincrement())
+  label String
+
+  // The scene this choice leaves: no scene, no choice.
+  fromSceneId Int
+  fromScene   Scene @relation("ChoiceFrom", fields: [fromSceneId], references: [id], onDelete: Cascade)
+
+  // The scene it leads to. NoAction: the database refuses to delete a scene that other
+  // choices still point at; the API checks first and answers 409 with the list.
+  toSceneId Int
+  toScene   Scene @relation("ChoiceTo", fields: [toSceneId], references: [id], onDelete: NoAction)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Two choices leaving the same scene cannot have the same label.
+  @@unique([fromSceneId, label])
+  @@index([toSceneId])
+}
+
+// The server-side game state: which story is being played and which scene the player is on.
+model Playthrough {
+  id Int @id @default(autoincrement())
+
+  storyId Int
+  story   Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  currentSceneId Int
+  currentScene   Scene @relation(fields: [currentSceneId], references: [id], onDelete: Cascade)
+
+  steps PlayStep[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// One row per scene visited, in order: the trail, and what "back one step" rewinds.
+model PlayStep {
+  id Int @id @default(autoincrement())
+
+  playthroughId Int
+  playthrough   Playthrough @relation(fields: [playthroughId], references: [id], onDelete: Cascade)
+
+  sceneId Int
+  scene   Scene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([playthroughId])
 }

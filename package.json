@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "setup": "prisma migrate deploy && prisma generate"
+    "setup": "prisma migrate deploy && prisma generate && node prisma/seed.js"
   },
   "engines": {
     "node": ">=22.12"
