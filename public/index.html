@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stories · Interactive Fiction</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script type="module" src="/js/pages/story-list.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/">Interactive Fiction</a>
+    <nav aria-label="Main"><a href="/" aria-current="page">Stories</a></nav>
+  </header>
+
+  <main id="main" class="container">
+    <h1>Stories</h1>
+
+    <section class="card" aria-labelledby="create-heading">
+      <h2 id="create-heading">Create a story</h2>
+      <!-- novalidate: the SERVER validates, and its message is shown below the form -->
+      <form id="create-form" novalidate>
+        <label for="create-title">Title</label>
+        <input id="create-title" name="title" required maxlength="120" autocomplete="off">
+        <label for="create-summary">Summary <span class="hint">(optional)</span></label>
+        <textarea id="create-summary" name="summary" rows="2" maxlength="1000"></textarea>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Create story</button>
+        </div>
+        <p id="create-message" class="form-message" role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+
+    <section aria-labelledby="list-heading">
+      <h2 id="list-heading">All stories</h2>
+      <form id="filter-form" class="filters" role="search">
+        <div>
+          <label for="filter-q">Search</label>
+          <input id="filter-q" name="q" type="search" placeholder="Title or summary">
+        </div>
+        <div>
+          <label for="filter-published">Show</label>
+          <select id="filter-published" name="published">
+            <option value="">All stories</option>
+            <option value="true">Published only</option>
+            <option value="false">Drafts only</option>
+          </select>
+        </div>
+        <button type="submit" class="btn">Apply</button>
+      </form>
+      <div id="story-list"></div>
+      <nav id="pagination" class="pagination" aria-label="Pages"></nav>
+    </section>
+  </main>
+</body>
+</html>
