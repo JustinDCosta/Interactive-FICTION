@@ -1,0 +1,18 @@
+#all the dependencies (recreated by npm install)
+node_modules/
+
+#local sqlite databases (recreated by npm run setup and npm test)
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+
+#local environment overrides
+.env
+
+#logs, os and editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
