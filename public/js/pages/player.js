@@ -44,7 +44,7 @@ async function sendMove(path, body, button) {
     button.classList.add('is-busy');
     button.setAttribute('aria-busy', 'true');
     try {
-        render(await api.post(path, body));
+        render(await api.post(path, body), { moveFocus: true });
     } catch (error) {
         for (const b of buttons) b.disabled = false;
         button.classList.remove('is-busy');
@@ -57,10 +57,10 @@ function choose(choice, button) {
     return sendMove(`/plays/${current.id}/choices`, { choiceId: choice.id }, button);
 }
 
-function render(state) {
+function render(state, { moveFocus = false } = {}) {
     current = state;
     document.title = `${state.scene.title} · ${state.story.title}`;
-    const heading = el('h1', { class: 'scene-title' }, state.scene.title);
+    const heading = el('h1', { class: 'scene-title', tabindex: '-1' }, state.scene.title);
 
     root.replaceChildren(
         el('p', { class: 'eyebrow' }, el('a', { href: '/' }, 'Stories'), ' › ', state.story.title),
@@ -69,6 +69,9 @@ function render(state) {
         state.finished ? endingPanel(state) : choicesPanel(state),
         el('p', { class: 'form-message', role: 'status', 'aria-live': 'polite', hidden: true }),
     );
+
+    // Keyboard and screen-reader users land on the new scene instead of a removed button.
+    if (moveFocus) heading.focus();
 }
 
 function choicesPanel(state) {
@@ -80,12 +83,14 @@ function choicesPanel(state) {
     }
     return el('div', {},
         el('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' },
-            state.choices.map((choice) =>
+            state.choices.map((choice, index) =>
                 el('button', { type: 'button', class: 'choice-button', onclick: (event) => choose(choice, event.currentTarget) },
+                    index < 9 ? el('kbd', { class: 'key-hint', 'aria-hidden': 'true' }, String(index + 1)) : null,
                     choice.label,
                 ),
             ),
         ),
+        el('p', { class: 'hint' }, 'Tip: press 1–9 to pick a choice.'),
     );
 }
 
@@ -98,5 +103,13 @@ function endingPanel(state) {
         ),
     );
 }
+
+// Keyboard: keys 1–9 pick the matching choice.
+document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || !/^[1-9]$/.test(event.key)) return;
+    if (event.target.closest('input, textarea, select')) return;
+    const button = root.querySelectorAll('.choice-button')[Number(event.key) - 1];
+    if (button && !button.disabled) button.click();
+});
 
 init();
