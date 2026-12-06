@@ -45,4 +45,47 @@ router.post('/scenes/:id/choices', async (req, res) => {
     res.status(201).location(`/api/choices/${choice.id}`).json(choice);
 });
 
+// PATCH /api/choices/:id { label?, toSceneId? } (a choice can never move to another scene)
+router.patch('/choices/:id', async (req, res) => {
+    const id = parseId(req.params.id, 'choice id');
+    const input = allowOnly(req.body, ['label', 'toSceneId']);
+    const data = {};
+    if (input.label !== undefined) data.label = requireText(input, 'label', { max: LABEL_MAX });
+    if (input.toSceneId !== undefined) data.toSceneId = parseId(input.toSceneId, 'toSceneId');
+
+    const choice = await prisma.$transaction(async (tx) => {
+        const existing = await tx.choice.findUnique({
+            where: { id },
+            select: { fromScene: { select: { storyId: true } } },
+        });
+        if (!existing) throw new HttpError(404, `choice ${id} not found`);
+        const { storyId } = existing.fromScene;
+
+        if (data.toSceneId !== undefined) {
+            await assertTargetInStory(tx, data.toSceneId, storyId); // rule 1 again on a retarget
+        }
+        const updated = await tx.choice.update({ where: { id }, data, include: withTarget });
+        await markStoryAsDraft(tx, storyId);
+        return updated;
+    });
+
+    res.json(choice);
+});
+
+// DELETE /api/choices/:id -> 204
+router.delete('/choices/:id', async (req, res) => {
+    const id = parseId(req.params.id, 'choice id');
+
+    await prisma.$transaction(async (tx) => {
+        // delete() on an unknown id throws P2025, which the error handler turns into 404.
+        const deleted = await tx.choice.delete({
+            where: { id },
+            select: { fromScene: { select: { storyId: true } } },
+        });
+        await markStoryAsDraft(tx, deleted.fromScene.storyId);
+    });
+
+    res.status(204).end();
+});
+
 export default router;
