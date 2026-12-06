@@ -2,6 +2,7 @@ import path from 'node:path';
 import express from 'express';
 import storiesRouter from './routes/stories.js';
 import scenesRouter from './routes/scenes.js';
+import choicesRouter from './routes/choices.js';
 import { notFound } from './middleware/not-found.js';
 import { errorHandler } from './middleware/error-handler.js';
 
@@ -16,6 +17,7 @@ app.use(express.static(path.join(import.meta.dirname, '..', 'public')));
 // REST API: one router per feature.
 app.use('/api', storiesRouter);
 app.use('/api', scenesRouter);
+app.use('/api', choicesRouter);
 
 // Order matters: a 404 for anything no route matched,
 // then the error handler, which is always registered last.
