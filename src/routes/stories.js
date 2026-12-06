@@ -65,7 +65,7 @@ router.post('/stories', async (req, res) => {
   res.status(201).location(`/api/stories/${story.id}`).json(story);
 });
 
-// GET /api/stories/:id -> the story with its scenes
+// GET /api/stories/:id -> the story with its scenes (and the choices leaving each scene)
 router.get('/stories/:id', async (req, res) => {
   const id = parseId(req.params.id, 'story id');
   const story = await prisma.story.findUnique({
@@ -73,7 +73,12 @@ router.get('/stories/:id', async (req, res) => {
     include: {
       scenes: {
         orderBy: { id: 'asc' },
-        select: { id: true, title: true, isEnding: true },
+        select: {
+          id: true,
+          title: true,
+          isEnding: true,
+          choices: { orderBy: { id: 'asc' }, select: { id: true, label: true, toSceneId: true } },
+        },
       },
     },
   });
