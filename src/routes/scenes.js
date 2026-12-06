@@ -78,4 +78,31 @@ router.patch('/scenes/:id', async (req, res) => {
   res.json(scene);
 });
 
+// DELETE /api/scenes/:id -> 204, or 409 while choices from OTHER scenes still lead here
+router.delete('/scenes/:id', async (req, res) => {
+  const id = parseId(req.params.id, 'scene id');
+
+  await prisma.$transaction(async (tx) => {
+    const scene = await tx.scene.findUnique({ where: { id }, select: { storyId: true } });
+    if (!scene) throw new HttpError(404, `scene ${id} not found`);
+
+    // Decision: refuse, rather than silently deleting choices that belong to other scenes.
+    const incomingChoices = await tx.choice.findMany({
+      where: { toSceneId: id, fromSceneId: { not: id } }, // a choice looping on itself goes with the scene
+      orderBy: { id: 'asc' },
+      select: { id: true, label: true, fromScene: { select: { id: true, title: true } } },
+    });
+    if (incomingChoices.length > 0) {
+      throw new HttpError(409, 'this scene cannot be deleted while other choices lead to it', { incomingChoices });
+    }
+
+    // Choices leaving the scene are deleted (Cascade). If it was the start scene, the story's
+    // startSceneId becomes null (SetNull). Playthroughs standing on it are deleted (Cascade).
+    await tx.scene.delete({ where: { id } });
+    await markStoryAsDraft(tx, scene.storyId);
+  });
+
+  res.status(204).end();
+});
+
 export default router;
