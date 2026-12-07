@@ -6,6 +6,7 @@ const pageStatus = document.querySelector('#page-status');
 const storyId = getIdFromUrl('id');
 
 let story = null; // the story exactly as the API last returned it
+let publishReport = null; // details of the last refused publication (rule 3)
 
 async function load() {
   if (!storyId) {
@@ -24,6 +25,7 @@ async function load() {
 // After a successful change: read the story again, redraw, and tell other components.
 async function refresh() {
   story = await api.get(`/stories/${storyId}`);
+  publishReport = null;
   render();
   document.dispatchEvent(new CustomEvent('story:changed', { detail: { storyId } }));
 }
@@ -50,6 +52,7 @@ function render() {
       el('span', { class: story.published ? 'badge badge-success' : 'badge badge-muted' }, story.published ? 'Published' : 'Draft'),
     ),
     detailsCard(),
+    publishCard(),
     scenesCard(),
     dangerCard(),
   );
@@ -91,6 +94,74 @@ function detailsCard() {
     });
   });
   return form;
+}
+
+// ---- Publishing (rule 3) ----------------------------------------------------
+
+function publishCard() {
+  return el('section', { class: 'card', 'aria-labelledby': 'publish-heading' },
+    el('h2', { id: 'publish-heading' }, 'Publishing'),
+    el('p', { class: 'muted' },
+      story.published
+        ? 'Published: players can find and play this story. Editing it returns it to draft.'
+        : 'Publishing checks the whole graph: a start scene is set, every scene can be reached from it, and every scene has a choice or is an ending.',
+    ),
+    el('div', { class: 'actions' },
+      story.published
+        ? [
+            el('a', { class: 'btn btn-primary', href: `/play.html?story=${story.id}` }, 'Play it'),
+            el('button', { type: 'button', class: 'btn', onclick: (event) => unpublish(event.currentTarget) }, 'Unpublish'),
+          ]
+        : el('button', { type: 'button', class: 'btn btn-primary', onclick: (event) => publish(event.currentTarget) }, 'Publish'),
+    ),
+    publishReport ? reportView(publishReport) : null,
+  );
+}
+
+async function publish(button) {
+  setMessage(pageStatus, '');
+  try {
+    await withBusy(button, 'Checking the story…', () => api.post(`/stories/${storyId}/publish`));
+    await refresh();
+    setMessage(pageStatus, 'Published! The story passed every check.', 'success');
+  } catch (error) {
+    if (error.status === 409 && error.details) {
+      publishReport = error.details; // the server says exactly what is wrong: show it
+      render();
+    }
+    setMessage(pageStatus, error.message, 'error');
+  }
+}
+
+async function unpublish(button) {
+  await runAction(button, 'Unpublishing…', async () => {
+    await api.post(`/stories/${storyId}/unpublish`);
+    return 'The story is a draft again.';
+  });
+}
+
+function reportView(details) {
+  const sceneItem = (scene) =>
+    el('li', {}, el('a', { href: `/scene.html?id=${scene.id}` }, scene.title), ` (scene #${scene.id})`);
+
+  return el('div', { class: 'publish-report', role: 'alert' },
+    el('h3', {}, 'This story cannot be published yet'),
+    details.missingStartScene
+      ? el('p', {}, el('strong', {}, 'No start scene. '), 'Choose one in “Story details” above.')
+      : null,
+    details.unreachable?.length
+      ? [
+          el('p', {}, el('strong', {}, 'Unreachable scenes'), ': no path of choices leads to them from the start.'),
+          el('ul', {}, details.unreachable.map(sceneItem)),
+        ]
+      : null,
+    details.deadEnds?.length
+      ? [
+          el('p', {}, el('strong', {}, 'Dead ends'), ': no choices, and not marked as an ending.'),
+          el('ul', {}, details.deadEnds.map(sceneItem)),
+        ]
+      : null,
+  );
 }
 
 // ---- Scenes -----------------------------------------------------------------
