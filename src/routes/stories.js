@@ -9,6 +9,7 @@ import {
   parseIntegerParam,
   requireText,
 } from '../utils/validate.js';
+import { validateStoryGraph } from '../services/graph.js';
 
 const router = Router();
 
@@ -123,6 +124,40 @@ router.delete('/stories/:id', async (req, res) => {
   const id = parseId(req.params.id, 'story id');
   await prisma.story.delete({ where: { id } }); // unknown id -> P2025 -> 404 in the error handler
   res.status(204).end();
+});
+
+// POST /api/stories/:id/publish -> 200, or 409 with details when the graph is broken (rule 3)
+router.post('/stories/:id/publish', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+
+  const published = await prisma.$transaction(async (tx) => {
+    const story = await tx.story.findUnique({
+      where: { id },
+      select: {
+        startSceneId: true,
+        scenes: {
+          orderBy: { id: 'asc' },
+          select: { id: true, title: true, isEnding: true, choices: { select: { toSceneId: true } } },
+        },
+      },
+    });
+    if (!story) throw new HttpError(404, `story ${id} not found`);
+
+    const report = validateStoryGraph(story);
+    if (!report.ok) {
+      throw new HttpError(409, 'this story cannot be published', report.details);
+    }
+    return tx.story.update({ where: { id }, data: { published: true } });
+  });
+
+  res.json(published);
+});
+
+// POST /api/stories/:id/unpublish -> 200, back to draft
+router.post('/stories/:id/unpublish', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+  const story = await prisma.story.update({ where: { id }, data: { published: false } });
+  res.json(story);
 });
 
 export default router;
