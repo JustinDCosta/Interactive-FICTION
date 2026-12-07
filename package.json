@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "setup": "prisma migrate deploy && prisma generate && node prisma/seed.js"
+    "setup": "prisma migrate deploy && prisma generate && node prisma/seed.js",
+    "pretest": "node --env-file=.env.test scripts/reset-test-db.js",
+    "test": "node --env-file=.env.test --test --test-concurrency=1 \"tests/**/*.test.js\""
   },
   "engines": {
     "node": ">=22.12"
