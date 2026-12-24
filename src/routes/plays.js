@@ -21,6 +21,7 @@ async function loadPlayState(db, playId) {
                     choices: { orderBy: { id: 'asc' }, select: { id: true, label: true } },
                 },
             },
+            steps: { orderBy: { id: 'asc' }, select: { scene: { select: { id: true, title: true } } } },
         },
     });
     if (!play) throw new HttpError(404, `playthrough ${playId} not found`);
@@ -32,6 +33,8 @@ async function loadPlayState(db, playId) {
         scene,
         choices, // only the choices leaving the CURRENT scene
         finished: scene.isEnding,
+        trail: play.steps.map((step) => step.scene),
+        canGoBack: play.steps.length > 1,
     };
 }
 
@@ -101,6 +104,30 @@ router.post('/plays/:id/choices', async (req, res) => {
                 steps: { create: { sceneId: choice.toSceneId } },
             },
         });
+        return loadPlayState(tx, playId);
+    });
+
+    res.json(state);
+});
+
+// POST /api/plays/:id/back -> 200, one step back along the recorded trail (bonus)
+router.post('/plays/:id/back', async (req, res) => {
+    const playId = parseId(req.params.id, 'playthrough id');
+
+    const state = await prisma.$transaction(async (tx) => {
+        const play = await tx.playthrough.findUnique({ where: { id: playId }, select: { id: true } });
+        if (!play) throw new HttpError(404, `playthrough ${playId} not found`);
+
+        // The two most recent steps: where the player is now, and where they were before.
+        const [current, previous] = await tx.playStep.findMany({
+            where: { playthroughId: playId },
+            orderBy: { id: 'desc' },
+            take: 2,
+        });
+        if (!previous) throw new HttpError(409, 'already at the beginning: there is no step to go back to');
+
+        await tx.playStep.delete({ where: { id: current.id } });
+        await tx.playthrough.update({ where: { id: playId }, data: { currentSceneId: previous.sceneId } });
         return loadPlayState(tx, playId);
     });
 
