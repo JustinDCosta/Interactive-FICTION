@@ -32,6 +32,18 @@
       </form>
     </section>
 
+    <section class="card" aria-labelledby="import-heading">
+      <h2 id="import-heading">Import a story <span class="hint">(JSON exported from this app)</span></h2>
+      <form id="import-form" novalidate>
+        <label for="import-file">Story file</label>
+        <input id="import-file" name="file" type="file" accept="application/json,.json">
+        <div class="actions">
+          <button type="submit" class="btn">Import</button>
+        </div>
+        <p id="import-message" class="form-message" role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+
     <section aria-labelledby="list-heading">
       <h2 id="list-heading">All stories</h2>
       <form id="filter-form" class="filters" role="search">

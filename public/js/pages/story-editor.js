@@ -76,6 +76,7 @@ function detailsCard() {
     ),
     el('div', { class: 'actions' },
       el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save details'),
+      el('button', { type: 'button', class: 'btn', onclick: (event) => exportStory(event.currentTarget) }, 'Export JSON'),
     ),
   );
 
@@ -214,7 +215,7 @@ function addSceneForm() {
   return form;
 }
 
-// ---- Delete -----------------------------------------------------------------
+// ---- Delete and export ------------------------------------------------------
 
 function dangerCard() {
   return el('section', { class: 'card card-danger', 'aria-labelledby': 'danger-heading' },
@@ -230,6 +231,23 @@ async function deleteStory(button) {
   try {
     await withBusy(button, 'Deleting…', () => api.delete(`/stories/${storyId}`));
     window.location.href = '/'; // the story is gone: back to the list
+  } catch (error) {
+    setMessage(pageStatus, error.message, 'error');
+  }
+}
+
+async function exportStory(button) {
+  setMessage(pageStatus, '');
+  try {
+    const data = await withBusy(button, 'Exporting…', () => api.get(`/stories/${storyId}/export`));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const fileName = `${story.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'story'}.json`;
+    const link = el('a', { href: url, download: fileName });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage(pageStatus, `Exported as ${fileName}.`, 'success');
   } catch (error) {
     setMessage(pageStatus, error.message, 'error');
   }

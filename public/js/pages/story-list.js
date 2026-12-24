@@ -5,6 +5,8 @@ const listContainer = document.querySelector('#story-list');
 const pagination = document.querySelector('#pagination');
 const createForm = document.querySelector('#create-form');
 const createMessage = document.querySelector('#create-message');
+const importForm = document.querySelector('#import-form');
+const importMessage = document.querySelector('#import-message');
 const filterForm = document.querySelector('#filter-form');
 
 // What the list currently shows (sent to the API as query parameters).
@@ -83,6 +85,37 @@ createForm.addEventListener('submit', async (event) => {
     await loadStories();
   } catch (error) {
     setMessage(createMessage, error.message, 'error');
+  }
+});
+
+importForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setMessage(importMessage, '');
+  const file = importForm.querySelector('input[type="file"]').files[0];
+  if (!file) {
+    setMessage(importMessage, 'Choose a .json file first.', 'error');
+    return;
+  }
+
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    setMessage(importMessage, 'This file is not valid JSON.', 'error');
+    return;
+  }
+
+  try {
+    const story = await withBusy(importForm.querySelector('button[type="submit"]'), 'Importing…', () =>
+      api.post('/stories/import', data),
+    );
+    importForm.reset();
+    setMessage(importMessage, `Imported “${story.title}” as a draft.`, 'success');
+    view.page = 1;
+    await loadStories();
+  } catch (error) {
+    const problems = error.details?.problems;
+    setMessage(importMessage, problems ? `${error.message}: ${problems.join(' · ')}` : error.message, 'error');
   }
 });
 
