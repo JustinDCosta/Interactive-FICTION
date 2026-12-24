@@ -52,6 +52,23 @@ Every screen shows the three states of a request: loading, the result, or a read
 
 ---
 
+## Who did what
+
+We split the work by feature, as in the brief's example, so that each of us touched Prisma, Express, the DOM and `fetch`.
+
+| | Justin D'Costa (Partner A) | Krishna Bansal (Partner B) |
+|---|---|---|
+| Database | `Story`, `Scene`, the start scene design, first migration | `Choice`, `Playthrough`, `PlayStep`, their migrations, the seed |
+| API | project setup, Prisma 7 configuration, stories and scenes (CRUD, pagination, filters), scene delete policy, publish/unpublish, export/import | `HttpError`, the 404 layer, the error middleware (Prisma codes), choices, playthroughs (start, read, move, back) |
+| Rules | **rule 3**: graph validation before publishing | **rule 1** (choices stay in their story) and **rule 2** (legal moves) |
+| Front end | story list, story editor (publish report, export), scene editor | `api.js` (the only `fetch`), `ui.js` (the three states), stylesheet, choice editor, player, story map |
+| Tests | rule 3 and validation unit tests; stories, scenes, publishing and export/import over HTTP | test database and helpers; rule 2 unit test; choices, playthroughs and trail over HTTP |
+| README | part 1 (setup, data model, publishing, Prisma) | part 2 (API, errors, tests) and the final version |
+
+Both of us reviewed every pull request of the other before it was merged.
+
+---
+
 ## Data model
 
 ```
@@ -87,6 +104,14 @@ A story is a directed graph: scenes are the nodes, choices are the edges. A play
 ## Rules the server enforces
 
 The browser is never trusted with a rule: it only says what the user asked for, and the server decides.
+
+### Rule 1: a choice stays in its story (`src/routes/choices.js`)
+
+The schema cannot express "the target scene belongs to the same story as the scene the choice leaves" (`toSceneId` may hold any scene id), so the API checks it on creation and again when a choice is retargeted. A target in another story answers **400** and nothing is written.
+
+### Rule 2: a move must leave the current scene (`src/services/moves.js`)
+
+`POST /api/plays/:id/choices { choiceId }` reads the playthrough from the database, then the choice. If the choice does not leave the playthrough's current scene (or belongs to another story), it answers **409** and the playthrough does not move. The client never says which scene it is on: if it did, it could lie. The read, the check and the update run in one transaction.
 
 ### Rule 3: publish only a story that holds together (`src/services/graph.js`)
 
@@ -135,6 +160,71 @@ Prisma 7 no longer accepts the database URL in `schema.prisma` (error P1012). Th
 - `src/db.js`: the single `PrismaClient`, built with the `better-sqlite3` driver adapter from the same `DATABASE_URL`.
 
 `schema.prisma` only describes the models. We use the `prisma-client-js` generator and pin `prisma`, `@prisma/client` and `@prisma/adapter-better-sqlite3` to exactly 7.10.1, because mixed versions fail at runtime. With Prisma 7, `prisma migrate dev` no longer runs `prisma generate`, so `npm run setup` runs both.
+
+### Status codes: 400, 404 or 409
+
+- **400**: the request itself is wrong, whatever the state of the database: malformed JSON, a missing or too long field, an id that is not a positive whole number, an unknown field, `perPage` above 50, a choice leading into another story (rule 1).
+- **404**: the record named in the URL (or the `choiceId` of a move) does not exist. Prisma's P2025 (update or delete of a missing record) is mapped to 404.
+- **409**: the request is well formed but conflicts with the current state: publishing a broken story (rule 3), an illegal move (rule 2), playing a draft, deleting a scene other choices lead to, a duplicate scene title or choice label (Prisma P2002), going back from the first scene.
+- **201** with a `Location` header on creation, **204 with no body** on deletion.
+
+### Validation and trust
+
+- `req.params` and `req.query` are strings: `parseId` and `parseIntegerParam` convert them and answer 400 with a readable message before anything reaches Prisma.
+- Request bodies are **whitelisted** (`allowOnly`): an unknown field answers 400. This is what stops `PATCH { "published": true }` from bypassing rule 3.
+- Identities come from the server, never the client: a new scene takes its `storyId` from the URL; a move sends only a `choiceId`, and the server reads the playthrough's current scene from the database.
+- The front end shows text with `textContent` only (never `innerHTML`), so story text cannot inject HTML.
+
+### Express 5 and the error middleware
+
+With Express 5, an error thrown in an `async` route handler reaches the error middleware by itself (no `try/catch` and no `next(err)` in every route). `app.js` registers, in this order: the routers, a final 404 layer for anything no route matched, then the error middleware (always last). The middleware turns an `HttpError` into `{ error, details? }` with its status, maps Prisma P2002 → 409, P2003 → 409 and P2025 → 404, turns malformed JSON into 400, and logs anything unexpected before answering a generic 500 (the stack trace never reaches the client).
+
+### Front end
+
+Four HTML pages with one ES module each, plus two shared modules: `api.js` holds the **only** `fetch` of the front end (it checks `res.ok`, never parses a 204, and turns a failed request into an error carrying the server's message), and `ui.js` builds elements and shows the three states. The forms use `novalidate`: the server validates, and its message is displayed. The editor, the choice editor and the story map are separate components that talk through two events (`story:changed`, `scene:changed`).
+
+---
+
+## API
+
+All responses are JSON. Errors always have the same shape: `{ "error": "message", "details": { … } }` (`details` is optional).
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/api/stories?q=&published=&page=&perPage=` | 200 `{ data, page, perPage, total, totalPages }` | 400 |
+| POST | `/api/stories` `{ title, summary? }` | 201 + `Location` | 400 |
+| GET | `/api/stories/:id` | 200, the story with its scenes and their choices | 400, 404 |
+| PATCH | `/api/stories/:id` `{ title?, summary?, startSceneId? }` | 200 (back to draft) | 400, 404 |
+| DELETE | `/api/stories/:id` | 204 | 400, 404 |
+| POST | `/api/stories/:id/publish` | 200 | 404, **409 rule 3** |
+| POST | `/api/stories/:id/unpublish` | 200 | 404 |
+| GET | `/api/stories/:id/export` | 200, portable JSON | 404 |
+| POST | `/api/stories/import` | 201, a new draft | 400 with `details.problems` |
+| GET | `/api/stories/:id/scenes` | 200 | 404 |
+| POST | `/api/stories/:id/scenes` `{ title, body?, isEnding? }` | 201 | 400, 404, 409 duplicate title |
+| GET | `/api/scenes/:id` | 200, with its story and its choices | 400, 404 |
+| PATCH | `/api/scenes/:id` `{ title?, body?, isEnding? }` | 200 | 400, 404, 409 |
+| DELETE | `/api/scenes/:id` | 204 | 404, **409 other choices lead here** |
+| POST | `/api/scenes/:id/choices` `{ label, toSceneId }` | 201 | **400 rule 1**, 404, 409 duplicate label |
+| PATCH | `/api/choices/:id` `{ label?, toSceneId? }` | 200 | **400 rule 1**, 404, 409 |
+| DELETE | `/api/choices/:id` | 204 | 404 |
+| POST | `/api/plays` `{ storyId }` | 201, the state on the start scene | 400, 404, **409 not published** |
+| GET | `/api/plays/:id` | 200 `{ id, story, scene, choices, finished, trail, canGoBack }` | 400, 404 |
+| POST | `/api/plays/:id/choices` `{ choiceId }` | 200, the new state | 400, 404, **409 rule 2** |
+| POST | `/api/plays/:id/back` | 200, the previous state | 404, 409 at the first scene |
+
+---
+
+## Tests
+
+```bash
+npm test
+```
+
+`npm test` first runs `scripts/reset-test-db.js`, which deletes `prisma/test.db` and rebuilds it from the migrations (`prisma migrate deploy`), so the tests never touch `dev.db` and always start from the same schema. Then `node --test` runs every `tests/**/*.test.js` file, one file at a time (they share the test database).
+
+- **Unit tests** (`tests/unit/`): rule 3 (`graph.test.js`: valid graph, unreachable scenes, dead ends, missing start, loops), rule 2 (`moves.test.js`), the validation helpers.
+- **Integration tests over HTTP** (`tests/integration/`): each file starts the real Express app on a random port and calls it with `fetch`, against the real SQLite test database: stories and scenes (status codes, pagination bound, delete policy, SetNull), publishing (rule 3 refused then accepted), choices (rule 1), playthroughs (rule 2: the playthrough does not move), trail and back, export/import round trip.
 
 ---
 
