@@ -6,6 +6,10 @@ An author builds a story out of **scenes** linked by **choices**. A player reads
 
 Final project for Web Programming 2 by **Justin D'Costa** and **Krishna Bansal**.
 
+**Demo video:** comming soon 
+
+**Level reached:** 18, with the bonuses listed below.
+
 Stack: Node.js, Express 5, SQLite through Prisma 7 (driver adapter `better-sqlite3`), plain JavaScript in the browser (ES modules, no framework), `node:test` for the tests.
 
 ---
@@ -66,6 +70,27 @@ We split the work by feature, as in the brief's example, so that each of us touc
 | README | part 1 (setup, data model, publishing, Prisma) | part 2 (API, errors, tests) and the final version |
 
 Both of us reviewed every pull request of the other before it was merged.
+
+---
+
+## Level reached and bonuses
+
+**Level 18.** Every item of levels 10, 13, 16 and 18 is done:
+
+- the server owns the truth (rule 1: 400, rule 2: 409, deleting a referenced scene: 409, Prisma P2002 → 409 and P2025 → 404 mapped in one place);
+- the graph is validated before publishing (rule 3, 409 with structured details);
+- the story list is paginated and filtered with an upper bound on `perPage`;
+- unit and HTTP integration tests cover the three rules.
+
+Bonuses:
+
+- **Export/import** a story as JSON (Justin).
+- **Read-only map** of the story graph in the editor (Krishna).
+- **Trail** of visited scenes and **back one step** in the player (Krishna).
+- **Keyboard and accessibility**: real labels on every field, keys 1 to 9 in the player, focus moved to each new scene, `aria-live` messages, skip link, visible focus (both).
+- **Seed story** with loops and four endings, plus a broken draft to demonstrate rule 3 (Krishna).
+
+Not done: drag-and-drop editing and online deployment.
 
 ---
 
@@ -253,3 +278,14 @@ public/
 tests/
   unit/, integration/, helpers/
 ```
+
+---
+
+## Known issues and limits
+
+- There are no user accounts: anyone who can open the app can edit or delete any story (out of the brief's scope).
+- A player who is in the middle of a story keeps playing if the author edits it: the story goes back to draft, but existing playthroughs are not stopped. If the author deletes the scene the player stands on, that playthrough is deleted too (Cascade) and the player page shows "not found".
+- Old playthroughs are never cleaned up.
+- The story map places scenes in columns by their distance from the start; on large stories with many loops, arrows can cross.
+- The search (`q`) ignores case for English letters only (SQLite `LIKE`).
+- An exported file contains the story, its scenes and its choices, not its playthroughs.
