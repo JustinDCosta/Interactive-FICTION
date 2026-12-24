@@ -2,7 +2,6 @@ import { api } from '../api.js';
 import { el, getIdFromUrl, setMessage, showError, showLoading } from '../ui.js';
 
 const root = document.querySelector('#player');
-
 let current = null; // the last state the SERVER sent: never edited by the browser
 
 function init() {
@@ -57,6 +56,10 @@ function choose(choice, button) {
     return sendMove(`/plays/${current.id}/choices`, { choiceId: choice.id }, button);
 }
 
+function goBack(button) {
+    return sendMove(`/plays/${current.id}/back`, undefined, button);
+}
+
 function render(state, { moveFocus = false } = {}) {
     current = state;
     document.title = `${state.scene.title} · ${state.story.title}`;
@@ -68,6 +71,7 @@ function render(state, { moveFocus = false } = {}) {
         el('div', { class: 'scene-body' }, state.scene.body || '…'),
         state.finished ? endingPanel(state) : choicesPanel(state),
         el('p', { class: 'form-message', role: 'status', 'aria-live': 'polite', hidden: true }),
+        trailPanel(state),
     );
 
     // Keyboard and screen-reader users land on the new scene instead of a removed button.
@@ -100,6 +104,19 @@ function endingPanel(state) {
         el('div', { class: 'actions' },
             el('button', { type: 'button', class: 'btn btn-primary', onclick: () => start(state.story.id) }, 'Play again'),
             el('a', { class: 'btn', href: '/' }, 'Back to the stories'),
+        ),
+    );
+}
+
+// Bonus: one step back (the server rewinds its own record) and the trail of visited scenes.
+function trailPanel(state) {
+    return el('div', { class: 'trail' },
+        state.canGoBack
+            ? el('button', { type: 'button', class: 'btn btn-small', onclick: (event) => goBack(event.currentTarget) }, '← Back one step')
+            : null,
+        el('details', {},
+            el('summary', {}, `Your path so far (${state.trail.length} scene${state.trail.length === 1 ? '' : 's'})`),
+            el('ol', {}, state.trail.map((scene) => el('li', {}, scene.title))),
         ),
     );
 }

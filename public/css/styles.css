@@ -685,3 +685,22 @@ svg a:focus-visible .map-node {
     stroke: var(--primary);
     stroke-width: 4;
 }
+
+/* ---- Player: trail and back button (bonus) -------------------------------- */
+.trail {
+    margin-top: 2rem;
+    color: var(--muted);
+}
+
+.trail details {
+    margin-top: 0.75rem;
+}
+
+.trail summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.trail ol {
+    margin: 0.5rem 0 0;
+}
