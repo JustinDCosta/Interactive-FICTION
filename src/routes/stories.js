@@ -10,6 +10,7 @@ import {
   requireText,
 } from '../utils/validate.js';
 import { validateStoryGraph } from '../services/graph.js';
+import { fromExportFormat, toExportFormat } from '../services/story-transfer.js';
 
 const router = Router();
 
@@ -63,6 +64,37 @@ router.post('/stories', async (req, res) => {
       summary: optionalText(input, 'summary', { max: SUMMARY_MAX }) ?? '',
     },
   });
+  res.status(201).location(`/api/stories/${story.id}`).json(story);
+});
+
+// POST /api/stories/import { exported story } -> 201 and the new story, as a draft
+router.post('/stories/import', async (req, res) => {
+  const data = fromExportFormat(req.body);
+
+  const story = await prisma.$transaction(async (tx) => {
+    const created = await tx.story.create({ data: { title: data.title, summary: data.summary } });
+
+    const sceneIds = [];
+    for (const scene of data.scenes) {
+      const row = await tx.scene.create({
+        data: { storyId: created.id, title: scene.title, body: scene.body, isEnding: scene.isEnding },
+      });
+      sceneIds.push(row.id);
+    }
+    // Every target is a scene of the story we just created, so rule 1 holds by construction.
+    for (const [index, scene] of data.scenes.entries()) {
+      for (const choice of scene.choices) {
+        await tx.choice.create({
+          data: { label: choice.label, fromSceneId: sceneIds[index], toSceneId: sceneIds[choice.to] },
+        });
+      }
+    }
+    return tx.story.update({
+      where: { id: created.id },
+      data: { startSceneId: data.startScene === null ? null : sceneIds[data.startScene] },
+    });
+  });
+
   res.status(201).location(`/api/stories/${story.id}`).json(story);
 });
 
@@ -158,6 +190,19 @@ router.post('/stories/:id/unpublish', async (req, res) => {
   const id = parseId(req.params.id, 'story id');
   const story = await prisma.story.update({ where: { id }, data: { published: false } });
   res.json(story);
+});
+
+// GET /api/stories/:id/export -> the story as portable JSON (bonus)
+router.get('/stories/:id/export', async (req, res) => {
+  const id = parseId(req.params.id, 'story id');
+  const story = await prisma.story.findUnique({
+    where: { id },
+    include: {
+      scenes: { orderBy: { id: 'asc' }, include: { choices: { orderBy: { id: 'asc' } } } },
+    },
+  });
+  if (!story) throw new HttpError(404, `story ${id} not found`);
+  res.json(toExportFormat(story));
 });
 
 export default router;
