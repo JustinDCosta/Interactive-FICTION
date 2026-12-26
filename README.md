@@ -6,7 +6,7 @@ An author builds a story out of **scenes** linked by **choices**. A player reads
 
 Final project for Web Programming 2 by **Justin D'Costa** and **Krishna Bansal**.
 
-**Demo video:** comming soon 
+**Demo video:** https://youtu.be/UtnjS8kcOfY
 
 **Level reached:** 18, with the bonuses listed below.
 
